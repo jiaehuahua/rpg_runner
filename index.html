@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>像素 RPG 小世界</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:#2a2a3e;
+  display:flex;align-items:center;justify-content:center;gap:20px;
+  height:100vh;font-family:'Courier New',monospace;overflow:hidden;
+  touch-action:none;-webkit-user-select:none;user-select:none;
+}
+#gameContainer{
+  display:flex;align-items:center;gap:16px;
+}
+#wrapper{
+  position:relative;border-radius:6px;overflow:hidden;
+  box-shadow:0 0 40px rgba(0,0,0,.6);
+}
+canvas{display:block}
+#ui{
+  position:absolute;top:10px;left:14px;color:#fff;font-size:14px;
+  text-shadow:2px 2px 0 #000,0 0 8px rgba(0,0,0,.9);
+  pointer-events:none;z-index:10;font-weight:bold;
+}
+#ui .coord{color:#7ed321}
+#ui .warn{color:#ff6b6b;font-size:12px;margin-left:8px;}
+#ui .dirinfo{color:#f8b500;font-size:12px;margin-left:8px;}
+#minimap{
+  position:absolute;top:12px;right:12px;
+  border:2px solid rgba(255,255,255,.4);border-radius:4px;
+  background:rgba(0,0,0,.5);z-index:10;
+  pointer-events:none;image-rendering:pixelated;
+}
+
+#tips{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  color:rgba(255,255,255,.45);font-size:12px;text-shadow:1px 1px 2px #000;
+  pointer-events:none;z-index:10;white-space:nowrap;
+}
+.dpad{
+  position:absolute;bottom:16px;right:12px;display:flex;
+  gap:12px;z-index:10;
+}
+.dpad-btn{
+  width:52px;height:52px;background:rgba(255,255,255,.1);
+  border:2px solid rgba(255,255,255,.25);border-radius:50%;
+  color:#ccc;font-size:22px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;transition:.1s;
+  font-weight:bold;
+}
+.dpad-btn:active{background:rgba(126,211,33,.4);border-color:#7ed321;color:#fff}
+
+/* 游戏结束遮罩 */
+#gameover{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  background:rgba(0,0,0,.75);display:none;flex-direction:column;
+  align-items:center;justify-content:center;z-index:100;
+}
+#gameover .title{
+  font-size:36px;color:#ff6b6b;text-shadow:3px 3px 0 #000,0 0 20px rgba(255,0,0,.5);
+  font-weight:bold;margin-bottom:12px;letter-spacing:4px;
+}
+#gameover .sub{
+  font-size:14px;color:rgba(255,255,255,.7);margin-bottom:28px;
+}
+#gameover .restart{
+  padding:14px 40px;font-size:18px;font-family:'Courier New',monospace;
+  font-weight:bold;background:#7ed321;color:#1a1a2e;border:none;
+  border-radius:8px;cursor:pointer;letter-spacing:2px;
+  box-shadow:0 4px 0 #4a8c28;transition:.1s;
+}
+#gameover .restart:active{
+  transform:translateY(3px);box-shadow:0 1px 0 #4a8c28;
+}
+
+/* 开始界面 */
+#startScreen{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  background:rgba(0,0,0,.8);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;z-index:100;
+  pointer-events:auto;
+}
+#startScreen .title{
+  font-size:42px;color:#f8b500;font-weight:bold;
+  text-shadow:4px 4px 0 #000,0 0 40px rgba(255,200,0,.5);
+  margin-bottom:12px;letter-spacing:6px;
+}
+#startScreen .sub{
+  font-size:14px;color:rgba(255,255,255,.5);margin-bottom:36px;text-shadow:1px 1px 2px #000;
+}
+#startScreen .startBtn{
+  padding:16px 56px;font-size:22px;font-family:'Courier New',monospace;
+  font-weight:bold;background:#7ed321;color:#1a1a2e;border:none;
+  border-radius:10px;cursor:pointer;letter-spacing:4px;
+  box-shadow:0 5px 0 #4a8c28;transition:.12s;
+  animation:pulse 1.5s ease-in-out infinite;
+  position:relative;z-index:101;
+}
+#startScreen .startBtn:hover{background:#8fe03a;}
+#startScreen .startBtn:active{
+  transform:translateY(4px);box-shadow:0 1px 0 #4a8c28;animation:none;
+}
+@keyframes pulse{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.04)}
+}
+
+/* 开始倒计时遮罩 */
+#countdown{
+  position:absolute;top:0;left:0;width:100%;height:100%;
+  background:rgba(0,0,0,.7);display:none;flex-direction:column;
+  align-items:center;justify-content:center;z-index:100;
+  pointer-events:none;
+}
+#countdown .num{
+  font-size:100px;color:#f8b500;font-weight:bold;
+  text-shadow:4px 4px 0 #000,0 0 40px rgba(255,200,0,.6);
+  animation:pop .6s ease-out;
+}
+@keyframes pop{
+  0%{transform:scale(2);opacity:0}
+  60%{transform:scale(.9);opacity:1}
+  100%{transform:scale(1);opacity:1}
+}
+#countdown .go{
+  font-size:64px;color:#7ed321;
+  text-shadow:3px 3px 0 #000,0 0 30px rgba(126,211,33,.6);
+  animation:pop .6s ease-out;
+}
+
+/* 速度控制面板 */
+#speedPanel{
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  z-index:50;pointer-events:auto;
+  background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.15);
+  border-radius:12px;padding:12px 10px;
+}
+#speedPanel .speedLabel{
+  color:rgba(255,255,255,.6);font-size:11px;letter-spacing:1px;
+  text-shadow:1px 1px 2px #000;white-space:nowrap;
+}
+#speedSlider{
+  -webkit-appearance:slider-vertical;appearance:slider-vertical;
+  writing-mode:bt-lr;
+  width:20px;height:180px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.2);border-radius:10px;
+  outline:none;cursor:pointer;margin:4px 0;
+}
+#speedSlider::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;
+  width:24px;height:24px;border-radius:50%;
+  background:#7ed321;border:2px solid rgba(255,255,255,.5);
+  cursor:pointer;box-shadow:0 0 10px rgba(126,211,33,.5);
+}
+#speedSlider::-moz-range-thumb{
+  width:24px;height:24px;border-radius:50%;
+  background:#7ed321;border:2px solid rgba(255,255,255,.5);
+  cursor:pointer;box-shadow:0 0 10px rgba(126,211,33,.5);
+}
+#speedValue{
+  color:#7ed321;font-size:13px;font-weight:bold;
+  text-shadow:1px 1px 2px #000;min-width:28px;text-align:center;
+}
+
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+<div id="wrapper">
+<canvas id="c"></canvas>
+<canvas id="minimap"></canvas>
+<div id="ui">
+  📍 <span class="coord" id="posInfo">24, 18</span>
+  <span class="dirinfo" id="dirInfo">▼ 南</span>
+  <span class="warn" id="warnTag"></span>
+  <span style="margin-left:12px;color:#ffd700;" id="coinInfo">0/10</span>
+</div>
+<div id="tips">← → 旋转方向 · 自动前进 · 水域减速 · 躲避贪吃蛇 · 小心飞鸟 · 收集金币 · 找到井！</div>
+<div class="dpad" id="dpad">
+  <div class="dpad-btn" data-dir="left">↺</div>
+  <div class="dpad-btn" data-dir="right">↻</div>
+</div>
+
+<div id="startScreen">
+  <div class="title">像素 RPG 小世界</div>
+  <div class="sub">← → 旋转方向 · 自动前进 · 躲避贪吃蛇 · 小心飞鸟 · 收集10金币 · 找到井</div>
+  <button class="startBtn" id="startBtn" onclick="window._startCountdown()">开始游戏</button>
+</div>
+
+<div id="countdown">
+  <div class="num" id="cdNum">3</div>
+</div>
+
+<div id="gameover">
+  <div class="title">GAME OVER</div>
+  <div class="sub" id="dieReason">你撞到了障碍物！</div>
+  <button class="restart" id="restartBtn">重新开始</button>
+</div>
+</div>
+
+<div id="speedPanel">
+  <div class="speedLabel">快</div>
+  <input type="range" id="speedSlider" min="1" max="10" value="6" step="1" orient="vertical">
+  <div class="speedLabel">慢</div>
+  <div class="speedLabel" id="speedValue">中速</div>
+</div>
+</div>
+
+<script>
+(function(){
+// ==================== 配置 ====================
+var TS = 32;
+var SC = 2;
+var MAP_W = 64;
+var MAP_H = 48;
+var SCREEN_W = Math.min(960, window.innerWidth - 20);
+var SCREEN_H = Math.min(640, window.innerHeight - 40);
+SCREEN_W = Math.floor(SCREEN_W / (TS * SC)) * (TS * SC);
+SCREEN_H = Math.floor(SCREEN_H / (TS * SC)) * (TS * SC);
+
+var NORMAL_SPEED = 3;
+var TRAP_SPEED = 1;
+var ANIM_INTERVAL = 7;
+var TURN_COOLDOWN = 8;
+var SNAKE_INTERVAL = 48;
+var BASE_SNAKE_INTERVAL = 48;
+
+// 速度控制
+var speedLevel = 6;
+var speedSlider = document.getElementById('speedSlider');
+var speedValueEl = document.getElementById('speedValue');
+var speedLabels = ['极慢','很慢','慢','慢','较慢','中速','较快','快','很快','极快'];
+
+function applySpeed(level) {
+  speedLevel = level;
+  NORMAL_SPEED = Math.round(1 + (level - 1) * 5 / 9);
+  SNAKE_INTERVAL = Math.round(BASE_SNAKE_INTERVAL * 2 - (level - 1) * (BASE_SNAKE_INTERVAL * 1.5) / 9);
+  TRAP_SPEED = Math.max(1, Math.floor(NORMAL_SPEED / 3));
+  speedValueEl.textContent = speedLabels[level - 1] || '中';
+  speedSlider.value = level;
+}
+
+speedSlider.addEventListener('input', function(){
+  applySpeed(parseInt(this.value));
+});
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d');
+canvas.width = SCREEN_W;
+canvas.height = SCREEN_H;
+document.getElementById('wrapper').style.width = SCREEN_W + 'px';
+document.getElementById('wrapper').style.height = SCREEN_H + 'px';
+
+var PW = 24, PH = 30;
+var PWS = PW * SC, PHS = PH * SC;
+
+// 小地图
+var MINIMAP_SIZE = 160;
+var minimapCanvas = document.getElementById('minimap');
+var minimapCtx = minimapCanvas.getContext('2d');
+minimapCanvas.width = MINIMAP_SIZE;
+minimapCanvas.height = Math.floor(MINIMAP_SIZE * MAP_H / MAP_W);
+var MM_SCALE_X = MINIMAP_SIZE / MAP_W;
+var MM_SCALE_Y = minimapCanvas.height / MAP_H;
+
+// 出生点 (地图左下区域)
+var SPAWN_TX = 10, SPAWN_TY = 38;
+var SAFE_RADIUS = 4;
+var REQUIRED_COINS = 10;
+
+// ==================== 颜色 ====================
+var C = {
+  g1:'#5da130',g2:'#4a8c28',g3:'#3d7020',
+  p1:'#c4a882',p2:'#b89b6e',p3:'#a68c60',
+  w1:'#3d85c6',w2:'#2a6295',w3:'#1e4a70',
+  fy:'#f0b800',fyd:'#c89800',
+  fw:'#ffffff',fwd:'#ddeedd',
+  b1:'#2d7a2d',b2:'#1e5a1e',b3:'#104410',
+  r1:'#a0a0a0',r2:'#787878',r3:'#505050',
+  tt:'#8b5a2b',td:'#6b4423',
+  l1:'#338833',l2:'#226622',l3:'#114411',
+  fn:'#deb887',fnd:'#a07850',
+  hf:'#d49a6a',hd:'#b08050',
+  dr:'#8b4513',dd:'#5c2e0e',
+  br:'#8b6914',brd:'#6a5010',
+  sk:'#ffccaa',
+  hr:'#4488dd',
+  sh:'#ffffff',shd:'#dddddd',
+  pt:'#3366cc',ptd:'#2555aa',
+  shoe:'#5c3317',
+  eye:'#222222',
+};
+
+// 小地图颜色
+var MM_COLORS = {
+  0:'#4a8c28',1:'#b89b6e',2:'#3d85c6',3:'#4a8c28',4:'#4a8c28',
+  5:'#2d6a2d',6:'#787878',7:'#1e5e1e',8:'#deb887',9:'#a07818',
+  10:'#d4a574',11:'#8b4513',12:'#4488ff',13:'#ffd700'
+};
+
+var OBSTACLE_LABELS = { 5:'灌木丛', 6:'石头', 7:'大树', 8:'栅栏' };
+
+function isWell(tx, ty) {
+  if(tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return false;
+  return MAP[ty][tx] === 12;
+}
+
+// ==================== 方向系统 ====================
+var DIR_MAP = ['down','left','right','up'];
+var DIR_NAME = ['▼ 南','◀ 西','▶ 东','▲ 北'];
+var DIR_DX = [0, -1, 1, 0];
+var DIR_DY = [1, 0, 0, -1];
+
+// ==================== 瓦片绘制缓存 ====================
+var tileCanvas = [];
+
+function initTiles() {
+  for(var t=0;t<=13;t++) tileCanvas[t] = makeTile(t);
+}
+
+function makeTile(type) {
+  var cv=document.createElement('canvas'); cv.width=TS; cv.height=TS;
+  var c=cv.getContext('2d');
+  switch(type){
+    case 0:{ c.fillStyle=C.g1;c.fillRect(0,0,TS,TS);c.fillStyle=C.g2;for(var i=0;i<30;i++)c.fillRect(rnd(TS),rnd(TS),2,2);c.fillStyle=C.g3;for(i=0;i<15;i++)c.fillRect(rnd(TS),rnd(TS),2,2);break;}
+    case 1:{ c.fillStyle=C.p1;c.fillRect(0,0,TS,TS);c.fillStyle=C.p2;for(var i=0;i<20;i++)c.fillRect(rnd(TS),rnd(TS),4,2);c.fillStyle=C.p3;for(i=0;i<10;i++)c.fillRect(rnd(TS),rnd(TS),3,2);break;}
+    case 2:{ c.fillStyle=C.w1;c.fillRect(0,0,TS,TS);c.fillStyle=C.w2;for(var i=0;i<16;i++){var x=rnd(TS),y=rnd(TS);c.fillRect(x,y,5+rnd(4),2);}c.fillStyle='rgba(255,255,255,0.25)';c.fillRect(2,2,10,2);c.fillRect(14,6,8,2);c.fillRect(4,20,6,1);break;}
+    case 3:{ initTilesOnce();c.drawImage(tileCanvas[0],0,0);[[6,10],[22,22],[12,26]].forEach(function(p){c.fillStyle=C.fy;c.beginPath();c.arc(p[0],p[1],3.5,0,6.28);c.fill();c.fillStyle=C.fyd;c.fillRect(p[0]-1,p[1],2,2);});break;}
+    case 4:{ initTilesOnce();c.drawImage(tileCanvas[0],0,0);[[8,8],[20,24],[26,14]].forEach(function(p){c.fillStyle=C.fw;c.beginPath();c.arc(p[0],p[1],3,0,6.28);c.fill();c.fillStyle=C.fwd;c.fillRect(p[0]-1,p[1]-1,2,2);});break;}
+    case 5:{ initTilesOnce();c.drawImage(tileCanvas[0],0,0);c.fillStyle=C.b1;circ(c,8,22,8);circ(c,22,19,9);circ(c,15,13,7);c.fillStyle=C.b2;c.fillRect(6,17,5,5);c.fillRect(19,15,5,5);c.fillRect(13,10,4,4);c.fillStyle=C.b3;c.fillRect(8,20,4,4);c.fillRect(22,18,4,4);break;}
+    case 6:{ initTilesOnce();c.drawImage(tileCanvas[0],0,0);c.fillStyle=C.r1;c.beginPath();c.moveTo(8,28);c.lineTo(4,18);c.lineTo(12,10);c.lineTo(23,13);c.lineTo(28,22);c.lineTo(24,28);c.fill();c.fillStyle=C.r2;c.fillRect(10,15,7,5);c.fillRect(19,17,6,4);c.fillStyle=C.r3;c.fillRect(12,19,5,4);c.fillRect(21,20,4,3);c.fillStyle='rgba(255,255,255,0.2)';c.fillRect(14,12,5,2);break;}
+    case 7:{ initTilesOnce();c.drawImage(tileCanvas[0],0,0);c.fillStyle=C.tt;c.fillRect(12,20,8,12);c.fillStyle=C.td;c.fillRect(14,23,2,7);c.fillRect(19,25,2,5);c.fillStyle=C.l1;circ(c,16,11,13);c.fillStyle=C.l2;circ(c,9,17,9);circ(c,23,16,9);c.fillStyle=C.l3;circ(c,16,7,8);c.fillStyle='rgba(120,200,120,0.3)';c.fillRect(12,5,6,4);c.fillRect(21,9,4,3);break;}
+    case 8:{ c.fillStyle=C.p1;c.fillRect(0,0,TS,TS);c.fillStyle=C.fn;c.fillRect(0,8,TS,4);c.fillRect(0,22,TS,4);for(var x=2;x<TS;x+=8){c.fillStyle=C.fn;c.fillRect(x,4,4,26);c.fillStyle=C.fnd;c.fillRect(x+1,6,1,22);c.fillRect(x+2,6,1,22);}break;}
+    case 10:{ for(var x=0;x<TS;x+=8)for(var y=0;y<TS;y+=8){c.fillStyle=(x+y)%16===0?C.hd:C.hf;c.fillRect(x,y,8,8);}c.strokeStyle='rgba(0,0,0,0.08)';c.lineWidth=1;for(var i=0;i<TS;i+=8){c.beginPath();c.moveTo(0,i);c.lineTo(TS,i);c.stroke();}break;}
+    case 11:{ for(var x=0;x<TS;x+=8)for(var y=0;y<TS;y+=8){c.fillStyle=C.hf;c.fillRect(x,y,8,8);}c.fillStyle=C.dr;c.fillRect(8,4,16,28);c.fillStyle=C.dd;c.fillRect(10,6,3,24);c.fillRect(19,6,3,24);c.fillStyle='#daa520';c.beginPath();c.arc(20,18,2,0,6.28);c.fill();c.fillStyle=C.dd;c.fillRect(8,16,16,2);break;}
+    case 9:{ c.fillStyle=C.w1;c.fillRect(0,0,TS,TS);c.fillStyle=C.br;c.fillRect(0,10,TS,12);c.fillStyle=C.brd;c.fillRect(2,12,TS-4,8);c.fillStyle=C.br;for(var x=5;x<TS-3;x+=7)c.fillRect(x,12,1,8);break;}
+    case 12:{
+      initTilesOnce();c.drawImage(tileCanvas[0],0,0);
+      c.fillStyle=C.r1;c.beginPath();c.arc(16,16,12,0,6.28);c.fill();
+      c.fillStyle=C.r2;c.beginPath();c.arc(16,16,10,0,6.28);c.fill();
+      c.fillStyle='#0a0a0a';c.beginPath();c.arc(16,16,6,0,6.28);c.fill();
+      c.fillStyle='#1a1a1a';c.beginPath();c.arc(16,16,4,0,6.28);c.fill();
+      c.fillStyle='rgba(255,255,255,0.2)';c.fillRect(10,9,4,2);c.fillRect(11,8,2,1);
+      c.fillStyle='#8b6914';c.fillRect(15,2,2,7);
+      c.fillStyle='#5c3810';c.fillRect(13,9,6,3);
+      break;}
+    case 13:{
+      initTilesOnce();c.drawImage(tileCanvas[0],0,0);
+      c.fillStyle='rgba(0,0,0,0.25)';c.beginPath();c.ellipse(16,22,8,3,0,0,6.28);c.fill();
+      c.fillStyle='#ffd700';c.beginPath();c.arc(16,14,8,0,6.28);c.fill();
+      c.fillStyle='#ffc107';c.beginPath();c.arc(16,14,7,0,6.28);c.fill();
+      c.fillStyle='#ffeb3b';c.beginPath();c.arc(14,11,3,0,6.28);c.fill();
+      c.fillStyle='rgba(255,255,255,0.5)';c.fillRect(11,10,4,1);
+      c.fillStyle='#b8860b';c.font='bold 10px monospace';c.textAlign='center';c.fillText('$',16,18);
+      break;}
+  }
+  return cv;
+}
+var _tilesReady=false;
+function initTilesOnce(){if(!_tilesReady){tileCanvas[0]=makeTile(0);_tilesReady=true;}}
+function rnd(n){return Math.floor(Math.random()*n);}
+function circ(c,x,y,r){c.beginPath();c.arc(x,y,r,0,6.28);c.fill();}
+
+// ==================== 角色精灵表 ====================
+var sprites={};
+var DIRS=['down','left','right','up'];
+
+function buildSprites() {
+  DIRS.forEach(function(dir){
+    var cv=document.createElement('canvas');cv.width=PW*3;cv.height=PH;
+    var c=cv.getContext('2d');
+    for(var f=0;f<3;f++) drawChar(c,f*PW,0,dir,f);
+    sprites[dir]=cv;
+  });
+}
+
+function drawChar(c,ox,oy,dir,frame) {
+  var b=frame===1?-1:frame===2?1:0;
+  function p(x,y,color){c.fillStyle=color;c.fillRect(ox+x,oy+y,1,1);}
+  var bx=0,by=b;
+  c.fillStyle='rgba(0,0,0,0.2)';
+  c.beginPath();c.ellipse(ox+12,oy+28,8,3,0,0,6.28);c.fill();
+
+  if(dir==='up') drawP(c,ox+bx+3,oy+by+0,C.hr,'  ####  ',' ######## ','##########','##########',' ###  ### ');
+  else if(dir==='left') drawP(c,ox+bx+3,oy+by+0,C.hr,'   ##    ','  #####   ',' #######  ','######### ','##### ### ','####   ## ');
+  else if(dir==='right') drawP(c,ox+bx+3,oy+by+0,C.hr,'    ##   ','   ##### ','  ####### ',' #########',' ### #####',' ##   ####');
+  else drawP(c,ox+bx+3,oy+by+0,C.hr,'  ####  ',' ###### ','#########','#########',' ###### ','  #    # ');
+
+  if(dir==='left'){
+    drawP(c,ox+bx+3,oy+by+4,C.sk,' ####  ','###### ',' ...... ',' .. .. ','###### ',' #####  ');
+    p(bx+3,by+8,C.eye);p(bx+4,by+8,C.eye);p(bx+3,by+9,C.eye);p(bx+4,by+9,C.eye);
+  } else if(dir==='right'){
+    drawP(c,ox+bx+3,oy+by+4,C.sk,'  #### ',' ######',' ......',' .. .. ',' ######','  #####');
+    p(bx+8,by+8,C.eye);p(bx+9,by+8,C.eye);p(bx+8,by+9,C.eye);p(bx+9,by+9,C.eye);
+  } else if(dir==='down'){
+    drawP(c,ox+bx+3,oy+by+4,C.sk,' ###### ',' ........','.. .. ..',' ........',' ######  ','  #   # ');
+    p(bx+4,by+8,C.eye);p(bx+5,by+8,C.eye);p(bx+8,by+8,C.eye);p(bx+9,by+8,C.eye);
+    p(bx+4,by+9,C.eye);p(bx+5,by+9,C.eye);p(bx+8,by+9,C.eye);p(bx+9,by+9,C.eye);
+  }
+
+  if(dir==='left') drawP(c,ox+bx+3,oy+by+4,C.hr,'#####   ','######  ',' ####   ');
+  else if(dir==='right') drawP(c,ox+bx+3,oy+by+4,C.hr,'   #####','  ######','   #### ');
+  else if(dir==='down') drawP(c,ox+bx+3,oy+by+4,C.hr,'###### ','###### ',' ###    ','   ###  ');
+
+  var bodyOff=dir==='up'?by+6:by+13;
+  drawP(c,ox+bx+3,oy+bodyOff,C.sh,'  ####  ',' ###### ','#########',' #  #  # ');
+
+  if(frame===0){
+    if(dir==='left') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'#       ','#       ');
+    else if(dir==='right') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'       #','       #');
+    else drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'#     # ','#     # ');
+  }else if(frame===1){
+    if(dir==='left') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'  #     ','#       ');
+    else if(dir==='right') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'     #  ','       #');
+    else drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'#     # ',' #    # ');
+  }else{
+    if(dir==='left') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'#       ','  #     ');
+    else if(dir==='right') drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'       #','     #  ');
+    else drawP(c,ox+bx+2,oy+bodyOff+1,C.shd,'#     # ','#    #  ');
+  }
+
+  var legY=bodyOff+5;
+  if(frame===0) drawP(c,ox+bx+4,oy+legY,C.pt,' ##  ## ',' ##  ## ');
+  else if(frame===1) drawP(c,ox+bx+4,oy+legY,C.pt,'#    ## ',' ##  ## ');
+  else drawP(c,ox+bx+4,oy+legY,C.pt,' ##  ## ',' ##    #');
+
+  if(frame===0) drawP(c,ox+bx+3,oy+legY+2,C.shoe,' ###### ',' ###### ');
+  else if(frame===1) drawP(c,ox+bx+3,oy+legY+2,C.shoe,'###### ','  ######');
+  else drawP(c,ox+bx+3,oy+legY+2,C.shoe,'###### ','######  ');
+}
+
+function drawP(c,x,y,col/*,...rows*/){
+  c.fillStyle=col;
+  for(var a=2;a<arguments.length;a++){
+    var row=arguments[a];
+    for(var rx=0;rx<row.length;rx++){
+      if(row[rx]!==' ')c.fillRect(x+rx,y+(a-2),1,1);
+    }
+  }
+}
+
+// ==================== 随机地图生成 ====================
+var MAP = [];
+
+function isInSafeZone(tx, ty) {
+  return Math.abs(tx - SPAWN_TX) <= SAFE_RADIUS && Math.abs(ty - SPAWN_TY) <= SAFE_RADIUS;
+}
+
+function genMap() {
+  var m = [];
+  for(var y=0;y<MAP_H;y++){ m[y]=[]; for(var x=0;x<MAP_W;x++) m[y][x]=0; }
+
+  // 边界栅栏
+  for(var x=0;x<MAP_W;x++){ m[0][x]=8; m[MAP_H-1][x]=8; }
+  for(var y=0;y<MAP_H;y++){ m[y][0]=8; m[y][MAP_W-1]=8; }
+
+  // ===== 井的位置：地图中心 =====
+  var WELL_TX = Math.floor(MAP_W / 2);
+  var WELL_TY = Math.floor(MAP_H / 2);
+
+  // 安全区铺草地
+  for(var y=SPAWN_TY-2; y<=SPAWN_TY+2; y++)
+    for(var x=SPAWN_TX-2; x<=SPAWN_TX+2; x++)
+      if(y>=1&&y<MAP_H-1&&x>=1&&x<MAP_W-1) m[y][x]=0;
+
+  // ===== 用障碍物把井围起来 =====
+  var wallRadius = 4;
+  for(var dy=-wallRadius; dy<=wallRadius; dy++){
+    for(var dx=-wallRadius; dx<=wallRadius; dx++){
+      var wx = WELL_TX + dx, wy = WELL_TY + dy;
+      if(wx<2||wx>=MAP_W-2||wy<2||wy>=MAP_H-2) continue;
+      var dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < 2) continue;
+      if(dist <= wallRadius + 1){
+        if(Math.abs(dx) + Math.abs(dy) < wallRadius + 1){
+          m[wy][wx] = (Math.random() < 0.5) ? 6 : 7;
+        }
+      }
+    }
+  }
+
+  var gapDirs = [];
+  var allDirs = [{dx:wallRadius+1,dy:0},{dx:-(wallRadius+1),dy:0},{dx:0,dy:wallRadius+1},{dx:0,dy:-(wallRadius+1)}];
+  for(var g=0; g<allDirs.length; g++){ gapDirs.push(allDirs[g]); }
+  for(var g=gapDirs.length-1; g>0; g--){
+    var j = Math.floor(Math.random()*(g+1));
+    var tmp = gapDirs[g]; gapDirs[g] = gapDirs[j]; gapDirs[j] = tmp;
+  }
+  for(var g=1; g<gapDirs.length; g++){
+    var gx = WELL_TX + gapDirs[g].dx;
+    var gy = WELL_TY + gapDirs[g].dy;
+    if(gx>=2&&gx<MAP_W-2&&gy>=2&&gy<MAP_H-2){ m[gy][gx] = 7; }
+    var gx2 = WELL_TX + gapDirs[g].dx + (gapDirs[g].dx!==0?0:1);
+    var gy2 = WELL_TY + gapDirs[g].dy + (gapDirs[g].dy!==0?0:1);
+    if(gx2>=2&&gx2<MAP_W-2&&gy2>=2&&gy2<MAP_H-2) m[gy2][gx2] = 7;
+    var gx3 = WELL_TX + gapDirs[g].dx + (gapDirs[g].dx!==0?0:-1);
+    var gy3 = WELL_TY + gapDirs[g].dy + (gapDirs[g].dy!==0?0:-1);
+    if(gx3>=2&&gx3<MAP_W-2&&gy3>=2&&gy3<MAP_H-2) m[gy3][gx3] = 7;
+  }
+
+  m[WELL_TY][WELL_TX] = 12;
+
+  // ===== 随机湖泊（聚簇，3~6个） =====
+  var numLakes = 3 + Math.floor(Math.random()*4);
+  for(var l=0; l<numLakes; l++){
+    var lx = 2 + Math.floor(Math.random()*(MAP_W-14));
+    var ly = 2 + Math.floor(Math.random()*(MAP_H-12));
+    var lw = 4 + Math.floor(Math.random()*8);
+    var lh = 3 + Math.floor(Math.random()*6);
+    for(var dy=0; dy<lh; dy++){
+      for(var dx=0; dx<lw; dx++){
+        var tx=lx+dx, ty=ly+dy;
+        if(tx<MAP_W-1&&ty<MAP_H-1&&tx>0&&ty>0){
+          if(!isInSafeZone(tx,ty) && m[ty][tx]===0) m[ty][tx]=2;
+        }
+      }
+    }
+  }
+
+  // ===== 障碍物聚簇生成 =====
+  function placeCluster(tile, clusters, perCluster, spread) {
+    for(var i=0; i<clusters; i++){
+      var cx = 3 + Math.floor(Math.random()*(MAP_W-6));
+      var cy = 3 + Math.floor(Math.random()*(MAP_H-6));
+      if(isInSafeZone(cx, cy)){ cx = SPAWN_TX + 12 + Math.floor(Math.random()*15); cy = SPAWN_TY - 12 + Math.floor(Math.random()*20); }
+      for(var j=0; j<perCluster; j++){
+        var tries=0;
+        while(tries<40){
+          var tx = cx + Math.floor(Math.random()*spread*2)-spread;
+          var ty = cy + Math.floor(Math.random()*spread*2)-spread;
+          if(tx>=2&&tx<MAP_W-2&&ty>=2&&ty<MAP_H-2){
+            if(!isInSafeZone(tx,ty) && m[ty][tx]===0){
+              m[ty][tx] = tile;
+              break;
+            }
+          }
+          tries++;
+        }
+      }
+    }
+  }
+
+  placeCluster(7, 10, 6, 4);
+  placeCluster(5, 8, 5, 3);
+  placeCluster(6, 7, 4, 3);
+  placeCluster(3, 8, 4, 3);
+  placeCluster(4, 8, 4, 3);
+
+  // ===== 房屋 =====
+  function house(hx,hy,hw,hh){
+    for(var y=hy;y<hy+hh;y++)for(var x=hx;x<hx+hw;x++){
+      if(y<MAP_H&&x<MAP_W&&!isInSafeZone(x,y)) m[y][x]=10;
+    }
+    if(hy+hh-1<MAP_H&&hx+Math.floor(hw/2)<MAP_W){
+      m[hy+hh-1][hx+Math.floor(hw/2)]=11;
+      m[hy+hh-1][hx+Math.floor(hw/2)+1]=11;
+    }
+  }
+  var housePositions = [
+    [5,8],[18,5],[30,10],[45,6],[52,18],[8,25],[22,30],[42,28],[55,35],[48,40],[15,42]
+  ];
+  for(var h=0; h<housePositions.length; h++){
+    var hp = housePositions[h];
+    if(!isInSafeZone(hp[0],hp[1])) house(hp[0],hp[1],5,4);
+  }
+
+  // ===== 桥 =====
+  for(var y=2;y<MAP_H-2;y++){
+    for(var x=2;x<MAP_W-2;x++){
+      if(m[y][x]===2){
+        var waterCount = 0;
+        for(var dy2=-1;dy2<=1;dy2++){
+          for(var dx2=-1;dx2<=1;dx2++){
+            var nx=x+dx2, ny=y+dy2;
+            if(nx>=0&&ny>=0&&nx<MAP_W&&ny<MAP_H&&m[ny][nx]===2) waterCount++;
+          }
+        }
+        if(waterCount<=5 && Math.random()<0.08 && !isInSafeZone(x,y)){
+          m[y][x]=9;
+        }
+      }
+    }
+  }
+
+  // ===== 金币散布 =====
+  function placeCoin(cx, cy, count, spread) {
+    for(var i = 0; i < count; i++){
+      var tries = 0;
+      while(tries < 50){
+        var tx = cx + Math.floor(Math.random() * spread * 2) - spread;
+        var ty = cy + Math.floor(Math.random() * spread * 2) - spread;
+        if(tx >= 2 && tx < MAP_W - 2 && ty >= 2 && ty < MAP_H - 2){
+          if(!isInSafeZone(tx, ty) && m[ty][tx] === 0 &&
+             Math.abs(tx - WELL_TX) + Math.abs(ty - WELL_TY) > wallRadius + 2){
+            m[ty][tx] = 13;
+            break;
+          }
+        }
+        tries++;
+      }
+    }
+  }
+  placeCoin(20, 20, 6, 18);
+  placeCoin(40, 15, 5, 14);
+  placeCoin(50, 35, 5, 16);
+  placeCoin(12, 15, 4, 12);
+
+  MAP = m;
+}
+genMap();
+
+// ==================== 初始化资源 ====================
+initTiles();
+buildSprites();
+
+// ==================== 贪吃蛇 ====================
+var snake = {
+  body: [],
+  dir: 0,
+  nextDir: 0,
+  tick: 0,
+  growQueue: 0
+};
+
+function initSnake() {
+  var sx = SPAWN_TX + 15;
+  var sy = SPAWN_TY - 10;
+  if(sx >= MAP_W - 3) sx = MAP_W - 8;
+  if(sy < 2) sy = 8;
+  while(MAP[sy] && (isObstacle(sx, sy) || MAP[sy][sx] === 2)){
+    sx = 3 + Math.floor(Math.random() * (MAP_W - 6));
+    sy = 3 + Math.floor(Math.random() * (MAP_H - 6));
+  }
+  snake.body = [];
+  snake.body.push({x: sx, y: sy});
+  snake.body.push({x: sx, y: sy + 1});
+  snake.body.push({x: sx, y: sy + 2});
+  snake.dir = 0; snake.nextDir = 0;
+  snake.tick = 0;
+  snake.growQueue = 0;
+  snake._lastAxis = null;
+}
+
+// ==================== 贪吃蛇 AI ====================
+function snakeAI() {
+  if(gameOver || !gameStarted) return;
+  var head = snake.body[0];
+  var fox = PWS / 2, foy = PHS - 3;
+  var ptx = Math.floor((player.x + fox) / (TS * SC));
+  var pty = Math.floor((player.y + foy) / (TS * SC));
+
+  var dirs = [
+    {d: 0, gx: 0, gy: 1},
+    {d: 1, gx: -1, gy: 0},
+    {d: 2, gx: 1, gy: 0},
+    {d: 3, gx: 0, gy: -1}
+  ];
+  var oppositeDir = [3, 2, 1, 0];
+  var useStairMode = (Math.random() < 0.3);
+
+  function isSnakeEdible(tx, ty){
+    if(tx<0||tx>=MAP_W||ty<0||ty>=MAP_H) return false;
+    var t = MAP[ty][tx];
+    return t === 3 || t === 4 || t === 5 || t === 6 || t === 7;
+  }
+
+  var candidates = [];
+  for(var i = 0; i < dirs.length; i++){
+    var d = dirs[i];
+    if(d.d === oppositeDir[snake.dir]) continue;
+    var nx = head.x + d.gx;
+    var ny = head.y + d.gy;
+    if(nx < 1 || nx >= MAP_W - 1 || ny < 1 || ny >= MAP_H - 1) continue;
+    if(isBlockingSnake(nx, ny)) continue;
+    var hitSelf = false;
+    for(var j = 1; j < snake.body.length; j++){
+      if(snake.body[j].x === nx && snake.body[j].y === ny){ hitSelf = true; break; }
+    }
+    if(hitSelf) continue;
+
+    var ndx = Math.abs(nx - ptx);
+    var ndy = Math.abs(ny - pty);
+    var newDist = ndx + ndy;
+    var eatBonus = isSnakeEdible(nx, ny) ? -3 : 0;
+
+    if(useStairMode){
+      var score = newDist + eatBonus;
+      if(snake._lastAxis !== undefined && snake._lastAxis !== null){
+        var curAxis = (d.gx !== 0) ? 'x' : 'y';
+        if(curAxis !== snake._lastAxis) score -= 0.4;
+      }
+      candidates.push({d: d.d, score: score});
+    } else {
+      candidates.push({d: d.d, score: newDist + eatBonus});
+    }
+  }
+
+  if(candidates.length === 0){
+    snake.nextDir = snake.dir;
+    return;
+  }
+
+  candidates.sort(function(a, b){ return a.score - b.score; });
+  snake.nextDir = candidates[0].d;
+
+  var chosen = candidates[0];
+  for(var k = 0; k < dirs.length; k++){
+    if(dirs[k].d === chosen.d){
+      snake._lastAxis = (dirs[k].gx !== 0) ? 'x' : 'y';
+      break;
+    }
+  }
+}
+
+function updateSnake() {
+  if(gameOver || !gameStarted) return;
+  snake.tick++;
+  if(snake.tick < SNAKE_INTERVAL) return;
+  snake.tick = 0;
+
+  snakeAI();
+  snake.dir = snake.nextDir;
+  var head = snake.body[0];
+  var nx = head.x + DIR_DX[snake.dir];
+  var ny = head.y + DIR_DY[snake.dir];
+
+  if(nx < 1 || nx >= MAP_W - 1 || ny < 1 || ny >= MAP_H - 1){
+    for(var ai = 0; ai < 4; ai++){
+      var ad = [0,1,2,3][ai];
+      if(ad !== (snake.dir ^ 2)){
+        var ax = head.x + DIR_DX[ad], ay = head.y + DIR_DY[ad];
+        if(ax >= 1 && ax < MAP_W - 1 && ay >= 1 && ay < MAP_H - 1 && !isBlockingSnake(ax, ay)){
+          var ok = true;
+          for(var sj = 1; sj < snake.body.length; sj++){
+            if(snake.body[sj].x === ax && snake.body[sj].y === ay){ok = false; break;}
+          }
+          if(ok){ snake.dir = ad; snake.nextDir = ad; nx = ax; ny = ay; break;}
+        }
+      }
+    }
+  }
+
+  if(MAP[ny] && (MAP[ny][nx] === 3 || MAP[ny][nx] === 4 || MAP[ny][nx] === 5 || MAP[ny][nx] === 6 || MAP[ny][nx] === 7 || MAP[ny][nx] === 8)){
+    MAP[ny][nx] = 1;
+    tileCanvas[1] = makeTile(1);
+    snake.growQueue += 2;
+  }
+
+  var hitBody = false;
+  for(var j = 1; j < snake.body.length; j++){
+    if(snake.body[j].x === nx && snake.body[j].y === ny){ hitBody = true; break; }
+  }
+  if(hitBody){
+    snakeDieToCoins();
+    return;
+  }
+
+  if(isBlockingSnake(nx, ny)){
+    var found = false;
+    for(var i = 0; i < 4; i++){
+      var ad = [0,1,2,3][i];
+      var ax = head.x + DIR_DX[ad]; var ay = head.y + DIR_DY[ad];
+      if(ax >= 1 && ax < MAP_W - 1 && ay >= 1 && ay < MAP_H - 1 && !isBlockingSnake(ax, ay)){
+        var hitS = false;
+        for(var j2 = 1; j2 < snake.body.length; j2++){ if(snake.body[j2].x===ax&&snake.body[j2].y===ay){hitS=true;break;} }
+        if(!hitS){ snake.dir=ad; snake.nextDir=ad; nx=ax; ny=ay; found=true; break; }
+      }
+    }
+    if(!found) return;
+  }
+
+  snake.body.unshift({x: nx, y: ny});
+  if(snake.growQueue > 0){ snake.growQueue--; } else { snake.body.pop(); }
+
+  checkSnakeCollision();
+}
+
+function checkSnakeCollision() {
+  var fox = PWS / 2, foy = PHS - 3;
+  var ptx = Math.floor((player.x + fox) / (TS * SC));
+  var pty = Math.floor((player.y + foy) / (TS * SC));
+  if(snake.body.length > 0){
+    if(snake.body[0].x === ptx && snake.body[0].y === pty){
+      triggerDeathBySnake(); return;
+    }
+  }
+}
+
+function triggerDeathBySnake() {
+  gameOver = true;
+  document.getElementById('dieReason').textContent = '你被贪吃蛇追到了！';
+  document.getElementById('gameover').style.display = 'flex';
+}
+
+function snakeDieToCoins() {
+  for(var i = 0; i < snake.body.length; i++){
+    var seg = snake.body[i];
+    if(seg.x >= 1 && seg.x < MAP_W - 1 && seg.y >= 1 && seg.y < MAP_H - 1){
+      if(MAP[seg.y][seg.x] === 0 || MAP[seg.y][seg.x] === 1){
+        MAP[seg.y][seg.x] = 13;
+      }
+    }
+  }
+  tileCanvas[13] = makeTile(13);
+  respawnSnake();
+}
+
+function respawnSnake() {
+  var corners = [
+    {x: 3, y: 3},
+    {x: MAP_W - 4, y: 3},
+    {x: 3, y: MAP_H - 4},
+    {x: MAP_W - 4, y: MAP_H - 4}
+  ];
+  for(var ci = corners.length - 1; ci > 0; ci--){
+    var rj = Math.floor(Math.random() * (ci + 1));
+    var tmp = corners[ci]; corners[ci] = corners[rj]; corners[rj] = tmp;
+  }
+
+  for(var ci = 0; ci < corners.length; ci++){
+    var sx = corners[ci].x;
+    var sy = corners[ci].y;
+    var ok = true;
+    for(var off = 0; off < 3; off++){
+      var checkY = sy + off;
+      if(checkY >= MAP_H - 1 || checkY < 1) { ok = false; break; }
+      if(isBlockingSnake(sx, checkY)) { ok = false; break; }
+    }
+    if(!ok) continue;
+
+    var fox = PWS/2, foy = PHS-3;
+    var ptx = Math.floor((player.x+fox)/(TS*SC));
+    var pty = Math.floor((player.y+foy)/(TS*SC));
+    var nearPlayer = false;
+    for(var off = 0; off < 3; off++){
+      if(Math.abs(sx - ptx) < 3 && Math.abs(sy + off - pty) < 3) { nearPlayer = true; break; }
+    }
+    if(nearPlayer) continue;
+
+    snake.body = [];
+    snake.body.push({x: sx, y: sy});
+    snake.body.push({x: sx, y: sy + 1});
+    snake.body.push({x: sx, y: sy + 2});
+    snake.dir = 0; snake.nextDir = 0;
+    snake.tick = 0;
+    snake.growQueue = 0;
+    snake._lastAxis = null;
+    return;
+  }
+
+  for(var tryEdge = 0; tryEdge < 200; tryEdge++){
+    var ex = 3 + Math.floor(Math.random() * (MAP_W - 6));
+    var ey = 3 + Math.floor(Math.random() * (MAP_H - 6));
+    var ok = true;
+    for(var off = 0; off < 3; off++){
+      if(ey + off >= MAP_H - 1 || isBlockingSnake(ex, ey + off)) { ok = false; break; }
+    }
+    if(!ok) continue;
+    var fox = PWS/2, foy = PHS-3;
+    var ptx = Math.floor((player.x+fox)/(TS*SC));
+    var pty = Math.floor((player.y+foy)/(TS*SC));
+    var nearP = false;
+    for(var off = 0; off < 3; off++){
+      if(Math.abs(ex - ptx) < 4 && Math.abs(ey + off - pty) < 4) { nearP = true; break; }
+    }
+    if(nearP) continue;
+    snake.body = [];
+    snake.body.push({x: ex, y: ey});
+    snake.body.push({x: ex, y: ey + 1});
+    snake.body.push({x: ex, y: ey + 2});
+    snake.dir = 0; snake.nextDir = 0;
+    snake.tick = 0;
+    snake.growQueue = 0;
+    snake._lastAxis = null;
+    return;
+  }
+}
+
+// ==================== 游戏状态 ====================
+var player, turnInput, camX, camY, gameOver, onTrap, turnCooldown;
+var gameStarted = false;
+var countdownVal = 3;
+var countdownStart = 0;
+var inCountdown = false;
+var coinCount = 0;
+var SPAWN_X = SPAWN_TX * TS * SC + TS * SC / 2;
+var SPAWN_Y = SPAWN_TY * TS * SC + TS * SC;
+
+function resetGame() {
+  if(countdownTimer){ clearInterval(countdownTimer); countdownTimer = null; }
+
+  player = {
+    x: SPAWN_X,
+    y: SPAWN_Y,
+    dir: 0,
+    frame: 0,
+    tick: 0
+  };
+  turnInput = 0;
+  camX = 0; camY = 0;
+  gameOver = false;
+  onTrap = false;
+  turnCooldown = 0;
+  gameStarted = false;
+  inCountdown = false;
+  coinCount = 0;
+  applySpeed(speedLevel);
+
+  genMap();
+  initTiles();
+  initSnake();
+
+  document.getElementById('gameover').style.display = 'none';
+  var titleEl = document.querySelector('#gameover .title');
+  if(titleEl){ titleEl.textContent = 'GAME OVER'; titleEl.style.color = '#ff6b6b'; }
+  document.getElementById('countdown').style.display = 'none';
+  document.getElementById('startScreen').style.display = 'flex';
+  document.getElementById('warnTag').textContent = '';
+  document.getElementById('dirInfo').textContent = DIR_NAME[0];
+  document.getElementById('coinInfo').textContent = '0/' + REQUIRED_COINS;
+}
+
+var countdownTimer = null;
+
+function startCountdown() {
+  if(countdownTimer){ clearInterval(countdownTimer); countdownTimer = null; }
+
+  document.getElementById('startScreen').style.display = 'none';
+  var cd = document.getElementById('countdown');
+  var cdNum = document.getElementById('cdNum');
+  if(cd) cd.style.display = 'flex';
+  if(cdNum){
+    cdNum.textContent = '3';
+    cdNum.className = 'num';
+    void cdNum.offsetWidth;
+  }
+
+  inCountdown = true;
+  countdownVal = 3;
+  countdownStart = Date.now();
+
+  countdownTimer = setInterval(function(){
+    if(!inCountdown){ clearInterval(countdownTimer); countdownTimer = null; return; }
+
+    var elapsed = Date.now() - countdownStart;
+    var sec = 3 - Math.floor(elapsed / 1000);
+
+    if(sec >= 1){
+      if(countdownVal !== sec){
+        countdownVal = sec;
+        if(cdNum){
+          cdNum.textContent = '' + sec;
+          cdNum.className = 'num';
+          void cdNum.offsetWidth;
+        }
+      }
+    } else if(elapsed < 3800){
+      if(cdNum && cdNum.textContent !== 'GO!'){
+        cdNum.textContent = 'GO!';
+        cdNum.className = 'go';
+        void cdNum.offsetWidth;
+      }
+    } else {
+      inCountdown = false;
+      gameStarted = true;
+      if(cd) cd.style.display = 'none';
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }, 100);
+}
+window._startCountdown = startCountdown;
+
+// ==================== 碰撞检测 ====================
+function getTileAt(px, py) {
+  var tx = Math.floor(px / (TS * SC));
+  var ty = Math.floor(py / (TS * SC));
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return -1;
+  return MAP[ty][tx];
+}
+
+function isObstacle(tx, ty) {
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return true;
+  var t = MAP[ty][tx];
+  return t === 5 || t === 6 || t === 7 || t === 8;
+}
+
+function isTrap(tx, ty) {
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return false;
+  return MAP[ty][tx] === 2;
+}
+
+function isBlocking(tx, ty) {
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return true;
+  var t = MAP[ty][tx];
+  return t === 5 || t === 6 || t === 7 || t === 8 || t === 10 || t === 11;
+}
+
+function isBlockingSnake(tx, ty) {
+  if (tx < 0 || tx >= MAP_W || ty < 0 || ty >= MAP_H) return true;
+  var t = MAP[ty][tx];
+  return t === 8 || t === 10 || t === 11;
+}
+
+// ==================== 输入 ====================
+window.addEventListener('keydown',function(e){
+  var k=e.key;
+  if(k==='ArrowLeft'||k==='a'||k==='A'){ e.preventDefault(); turnInput=-1; }
+  if(k==='ArrowRight'||k==='d'||k==='D'){ e.preventDefault(); turnInput=1; }
+});
+window.addEventListener('keyup',function(e){
+  var k=e.key;
+  if(k==='ArrowLeft'||k==='a'||k==='A') turnInput=0;
+  if(k==='ArrowRight'||k==='d'||k==='D') turnInput=0;
+});
+
+var btns=document.querySelectorAll('.dpad-btn');
+btns.forEach(function(btn){
+  var d=btn.getAttribute('data-dir');
+  btn.addEventListener('touchstart',function(e){
+    e.preventDefault();
+    if(!gameOver && gameStarted){ turnInput = d==='left'?-1:1; }
+  },{passive:false});
+  btn.addEventListener('touchend',function(e){e.preventDefault();turnInput=0;},{passive:false});
+  btn.addEventListener('touchcancel',function(e){turnInput=0;});
+  btn.addEventListener('mousedown',function(){if(!gameOver&&gameStarted)turnInput = d==='left'?-1:1;});
+  btn.addEventListener('mouseup',function(){turnInput=0;});
+  btn.addEventListener('mouseleave',function(){turnInput=0;});
+});
+
+document.getElementById('restartBtn').addEventListener('click', resetGame);
+
+function initAll() {
+  var startBtn = document.getElementById('startBtn');
+  if(startBtn){
+    startBtn.addEventListener('click', startCountdown);
+    console.log('startBtn 已绑定');
+  } else {
+    console.error('startBtn 元素未找到！');
+  }
+  resetGame();
+}
+
+if(document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', initAll);
+} else {
+  initAll();
+}
+
+// ==================== 更新 ====================
+function update(){
+  if(gameOver) return;
+  if(inCountdown) return;
+  if(!gameStarted) return;
+
+  if(turnCooldown>0) turnCooldown--;
+
+  if(turnInput!==0 && turnCooldown===0){
+    if(turnInput===-1){
+      player.dir = [2,0,3,1][player.dir];
+    } else {
+      player.dir = [1,3,0,2][player.dir];
+    }
+    turnCooldown = TURN_COOLDOWN;
+    turnInput = 0;
+    document.getElementById('dirInfo').textContent = DIR_NAME[player.dir];
+  }
+
+  var fox=PWS/2, foy=PHS-3;
+  var curTx=Math.floor((player.x+fox)/(TS*SC));
+  var curTy=Math.floor((player.y+foy)/(TS*SC));
+  onTrap = isTrap(curTx, curTy);
+  var spd = onTrap ? TRAP_SPEED : NORMAL_SPEED;
+
+  var dx = DIR_DX[player.dir] * spd;
+  var dy = DIR_DY[player.dir] * spd;
+  var nx=player.x+dx, ny=player.y+dy;
+
+  var ttx=Math.floor((nx+fox)/(TS*SC));
+  var tty=Math.floor((player.y+foy)/(TS*SC));
+  if(isWell(ttx, tty)){ triggerWin(); return; }
+  if(isObstacle(ttx,tty)){
+    if(dx!==0){
+      var tileType = getTileAt(ttx*TS*SC, tty*TS*SC);
+      triggerDeath(tileType);
+      return;
+    }
+  } else {
+    player.x=nx;
+  }
+
+  ttx=Math.floor((player.x+fox)/(TS*SC));
+  tty=Math.floor((ny+foy)/(TS*SC));
+  if(isWell(ttx, tty)){ triggerWin(); return; }
+  if(isObstacle(ttx,tty)){
+    if(dy!==0){
+      var tileType = getTileAt(ttx*TS*SC, tty*TS*SC);
+      triggerDeath(tileType);
+      return;
+    }
+  } else {
+    player.y=ny;
+  }
+
+  player.x=Math.max(0,Math.min(player.x,MAP_W*TS*SC-PWS));
+  player.y=Math.max(0,Math.min(player.y,MAP_H*TS*SC-PHS));
+
+  // 金币收集检测
+  var curTTX = Math.floor((player.x+fox)/(TS*SC));
+  var curTTY = Math.floor((player.y+foy)/(TS*SC));
+  if(curTTX >= 0 && curTTX < MAP_W && curTTY >= 0 && curTTY < MAP_H && MAP[curTTY][curTTX] === 13){
+    MAP[curTTY][curTTX] = 0;
+    tileCanvas[0] = makeTile(0);
+    coinCount++;
+    document.getElementById('coinInfo').textContent = coinCount + '/' + REQUIRED_COINS;
+    if(coinCount >= REQUIRED_COINS){
+      document.getElementById('coinInfo').style.color = '#7ed321';
+      document.getElementById('coinInfo').textContent = '✓ ' + coinCount + '/' + REQUIRED_COINS;
+    }
+  }
+
+  curTTX = Math.floor((player.x+fox)/(TS*SC));
+  curTTY = Math.floor((player.y+foy)/(TS*SC));
+  if(isWell(curTTX, curTTY)){ triggerWin(); return; }
+
+  player.tick++;
+  if(player.tick>=ANIM_INTERVAL){player.tick=0;player.frame=(player.frame+1)%3;}
+
+  camX=player.x-SCREEN_W/2+PWS/2;
+  camY=player.y-SCREEN_H/2+PHS/2;
+  camX=Math.max(0,Math.min(camX,MAP_W*TS*SC-SCREEN_W));
+  camY=Math.max(0,Math.min(camY,MAP_H*TS*SC-SCREEN_H));
+
+  updateSnake();
+  updateBirds();
+
+  // UI
+  document.getElementById('posInfo').textContent=
+    Math.floor(player.x/(TS*SC))+', '+Math.floor(player.y/(TS*SC));
+
+  var cTTX = Math.floor((player.x+fox)/(TS*SC));
+  var cTTY = Math.floor((player.y+foy)/(TS*SC));
+  if(isWell(cTTX, cTTY) && coinCount < REQUIRED_COINS){
+    document.getElementById('warnTag').textContent = '⚠ 需要 ' + REQUIRED_COINS + ' 枚金币！当前: ' + coinCount;
+    document.getElementById('warnTag').style.color = '#ff6b6b';
+  } else if(onTrap){
+    document.getElementById('warnTag').textContent = '⚠ 水域 · 减速';
+    document.getElementById('warnTag').style.color = '#5dade2';
+  } else {
+    document.getElementById('warnTag').textContent = '';
+  }
+}
+
+function triggerDeath(tileType) {
+  gameOver = true;
+  var label = OBSTACLE_LABELS[tileType] || '障碍物';
+  document.getElementById('dieReason').textContent = '你撞到了' + label + '！';
+  document.getElementById('gameover').style.display = 'flex';
+}
+
+function triggerWin() {
+  if(coinCount < REQUIRED_COINS){
+    document.getElementById('warnTag').textContent = '⚠ 需要 ' + REQUIRED_COINS + ' 枚金币！当前: ' + coinCount;
+    document.getElementById('warnTag').style.color = '#ff6b6b';
+    return;
+  }
+  gameOver = true;
+  document.getElementById('dieReason').textContent = '你找到了井！冒险成功！';
+  var goDiv = document.getElementById('gameover');
+  goDiv.style.display = 'flex';
+  var titleEl = goDiv.querySelector('.title');
+  if(titleEl){ titleEl.textContent = 'YOU WIN!'; titleEl.style.color = '#f8b500'; }
+}
+
+// ==================== 渲染小地图 ====================
+function renderMinimap(){
+  if(!player) return;
+  var mc = minimapCtx;
+  mc.imageSmoothingEnabled = false;
+  mc.clearRect(0,0,minimapCanvas.width,minimapCanvas.height);
+
+  for(var ty=0;ty<MAP_H;ty++){
+    for(var tx=0;tx<MAP_W;tx++){
+      var t=MAP[ty][tx];
+      mc.fillStyle = MM_COLORS[t] || '#333';
+      mc.fillRect(Math.floor(tx*MM_SCALE_X), Math.floor(ty*MM_SCALE_Y),
+        Math.ceil(MM_SCALE_X), Math.ceil(MM_SCALE_Y));
+    }
+  }
+
+  var ptx = Math.floor((player.x / (TS * SC)) * MM_SCALE_X);
+  var pty = Math.floor((player.y / (TS * SC)) * MM_SCALE_Y);
+  mc.fillStyle = '#ffffff';
+  mc.fillRect(ptx-2, pty-2, 5, 5);
+  mc.fillStyle = '#f8b500';
+  var dx=DIR_DX[player.dir], dy=DIR_DY[player.dir];
+  mc.fillRect(ptx+dx*3-1, pty+dy*3-1, 3, 3);
+
+  if(snake.body.length > 0){
+    for(var i = 0; i < snake.body.length; i++){
+      var sx = Math.floor(snake.body[i].x * MM_SCALE_X);
+      var sy = Math.floor(snake.body[i].y * MM_SCALE_Y);
+      mc.fillStyle = (i === 0) ? '#ff4444' : '#cc2222';
+      mc.fillRect(sx - 1, sy - 1, 3, 3);
+    }
+  }
+
+  var vx = Math.floor((camX/(TS*SC)) * MM_SCALE_X);
+  var vy = Math.floor((camY/(TS*SC)) * MM_SCALE_Y);
+  var vw = Math.ceil((SCREEN_W/(TS*SC)) * MM_SCALE_X);
+  var vh = Math.ceil((SCREEN_H/(TS*SC)) * MM_SCALE_Y);
+  mc.strokeStyle = 'rgba(255,255,255,.7)';
+  mc.lineWidth = 1;
+  mc.strokeRect(vx, vy, vw, vh);
+}
+
+// ==================== 渲染 ====================
+function render(){
+  ctx.imageSmoothingEnabled=false;
+
+  ctx.fillStyle = '#2a2a3e';
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+  var stx=Math.max(0,Math.floor(camX/(TS*SC)));
+  var sty=Math.max(0,Math.floor(camY/(TS*SC)));
+  var etx=Math.min(MAP_W,Math.ceil((camX+SCREEN_W)/(TS*SC))+1);
+  var ety=Math.min(MAP_H,Math.ceil((camY+SCREEN_H)/(TS*SC))+1);
+
+  for(var ty=sty;ty<ety;ty++){
+    for(var tx=stx;tx<etx;tx++){
+      var t=MAP[ty][tx];
+      var sx=tx*TS*SC-camX;
+      var sy=ty*TS*SC-camY;
+      if(tileCanvas[t])ctx.drawImage(tileCanvas[t],sx,sy,TS*SC,TS*SC);
+    }
+  }
+
+  // 绘制蛇
+  if(snake.body.length > 0) renderSnake();
+
+  // 绘制小鸟
+  renderBirds();
+
+  // 玩家
+  var spx=player.x-camX;
+  var spy=player.y-camY;
+  var spriteDir = DIR_MAP[player.dir];
+  ctx.drawImage(sprites[spriteDir],player.frame*PW,0,PW,PH,spx,spy,PWS,PHS);
+}
+
+// ==================== 蛇像素精灵 ====================
+var snakeSprites = {};
+
+function buildSnakeSprites() {
+  var SW = TS, SH = TS;
+  DIRS.forEach(function(dir){
+    var cvH = document.createElement('canvas'); cvH.width=SW; cvH.height=SH;
+    drawSnakeHead(cvH.getContext('2d'), SW, SH, dir);
+    snakeSprites['head_' + dir] = cvH;
+    var cvB = document.createElement('canvas'); cvB.width=SW; cvB.height=SH;
+    drawSnakeBody(cvB.getContext('2d'), SW, SH);
+    snakeSprites['body_' + dir] = cvB;
+    var cvT = document.createElement('canvas'); cvT.width=SW; cvT.height=SH;
+    drawSnakeTail(cvT.getContext('2d'), SW, SH, dir);
+    snakeSprites['tail_' + dir] = cvT;
+  });
+}
+
+function drawSnakeHead(c, w, h, dir) {
+  c.fillStyle = 'rgba(0,0,0,0.2)';
+  c.fillRect(4, 26, 24, 6);
+  var margin = 3;
+  var hw = w - margin * 2;
+  var hh = h - margin * 2;
+  c.fillStyle = '#4CAF50';
+  c.fillRect(margin, margin, hw, hh);
+  c.fillStyle = '#2E7D32';
+  for(var i = 0; i < 3; i++){
+    for(var j = 0; j < 3; j++){
+      c.fillRect(margin + 5 + i * 8, margin + 4 + j * 8, 3, 3);
+    }
+  }
+  c.fillStyle = '#388E3C';
+  for(var i = 0; i < 3; i++){
+    for(var j = 0; j < 2; j++){
+      c.fillRect(margin + 9 + i * 8, margin + 8 + j * 8, 3, 3);
+    }
+  }
+  var eyeSize = 4;
+  var eyeX1, eyeY1, eyeX2, eyeY2;
+  if(dir === 'down'){ eyeX1 = 6; eyeY1 = 5; eyeX2 = 18; eyeY2 = 5; }
+  else if(dir === 'up'){ eyeX1 = 6; eyeY1 = 18; eyeX2 = 18; eyeY2 = 18; }
+  else if(dir === 'left'){ eyeX1 = 4; eyeY1 = 6; eyeX2 = 4; eyeY2 = 18; }
+  else { eyeX1 = 20; eyeY1 = 6; eyeX2 = 20; eyeY2 = 18; }
+  c.fillStyle = '#FFFFFF';
+  c.fillRect(eyeX1, eyeY1, eyeSize, eyeSize);
+  c.fillRect(eyeX2, eyeY2, eyeSize, eyeSize);
+  c.fillStyle = '#111111';
+  c.fillRect(eyeX1 + 1, eyeY1 + 1, 2, 2);
+  c.fillRect(eyeX2 + 1, eyeY2 + 1, 2, 2);
+  c.fillStyle = '#FF4444';
+  if(dir === 'down'){ c.fillRect(14, 23, 2, 4); c.fillRect(12, 25, 6, 2); }
+  else if(dir === 'up'){ c.fillRect(14, 2, 2, 4); c.fillRect(12, 3, 6, 2); }
+  else if(dir === 'left'){ c.fillRect(1, 13, 4, 2); c.fillRect(2, 11, 2, 6); }
+  else { c.fillRect(24, 13, 4, 2); c.fillRect(25, 11, 2, 6); }
+}
+
+function drawSnakeBody(c, w, h) {
+  var margin = 3;
+  var hw = w - margin * 2;
+  var hh = h - margin * 2;
+  c.fillStyle = '#4CAF50';
+  c.fillRect(margin, margin, hw, hh);
+  c.fillStyle = '#2E7D32';
+  for(var i = 0; i < 3; i++){
+    for(var j = 0; j < 3; j++){
+      c.fillRect(margin + 5 + i * 8, margin + 4 + j * 8, 3, 3);
+    }
+  }
+  c.fillStyle = '#388E3C';
+  for(var i = 0; i < 3; i++){
+    for(var j = 0; j < 2; j++){
+      c.fillRect(margin + 9 + i * 8, margin + 8 + j * 8, 3, 3);
+    }
+  }
+  c.fillStyle = '#A5D6A7';
+  c.fillRect(margin + 10, margin + 2, 6, hh);
+}
+
+function drawSnakeTail(c, w, h, dir) {
+  var margin = 3;
+  var hw = w - margin * 2;
+  var hh = h - margin * 2;
+  var shrink = 3;
+  c.fillStyle = '#4CAF50';
+  c.fillRect(margin + shrink, margin + shrink, hw - shrink * 2, hh - shrink * 2);
+  c.fillStyle = '#388E3C';
+  if(dir === 'down'){ c.fillRect(11, 20, 8, 5); c.fillRect(13, 24, 4, 3); }
+  else if(dir === 'up'){ c.fillRect(11, 4, 8, 5); c.fillRect(13, 2, 4, 3); }
+  else if(dir === 'left'){ c.fillRect(3, 10, 5, 8); c.fillRect(1, 13, 3, 4); }
+  else { c.fillRect(22, 10, 5, 8); c.fillRect(25, 13, 3, 4); }
+}
+
+buildSnakeSprites();
+
+// ==================== 飞鸟系统 ====================
+var birds = [];
+var BIRD_SPAWN_INTERVAL = 200;
+var BIRD_SPRITES = {};
+
+function buildBirdSprites(){
+  for(var f=0; f<2; f++){
+    var cv = document.createElement('canvas'); cv.width=16; cv.height=12;
+    var c = cv.getContext('2d');
+    drawBirdSprite(c, 0, 0, f);
+    BIRD_SPRITES[f] = cv;
+  }
+}
+
+function drawBirdSprite(c, ox, oy, frame){
+  var wing = (frame === 0) ? -1 : 1;
+  c.fillStyle = '#333';
+  c.fillRect(ox+4,oy+5+wing,8,3);
+  c.fillRect(ox+6,oy+3,4,5);
+  c.fillRect(ox+7,oy+2,2,2);
+  c.fillStyle = '#444';
+  c.fillRect(ox+1,oy+5+wing,3,2);
+  c.fillRect(ox+12,oy+5+wing,3,2);
+  c.fillStyle = '#FFD700';
+  c.fillRect(ox+9,oy+3,2,2);
+  c.fillStyle = '#222';
+  c.fillRect(ox+10,oy+3,1,1);
+}
+
+function spawnBird(){
+  var fromLeft = Math.random() < 0.5;
+  var by = 30 + Math.random() * (SCREEN_H * 0.35);
+  var speed = 3 + Math.random() * 2.5;
+  birds.push({
+    x: fromLeft ? -20 : SCREEN_W + 20,
+    y: by,
+    vx: fromLeft ? speed : -speed,
+    vy: (Math.random() - 0.5) * 1.2,
+    w: fromLeft ? 1 : -1,
+    alive: true,
+    frame: 0,
+    tick: 0
+  });
+}
+
+var birdSpawnTick = 0;
+
+function updateBirds(){
+  if(!gameStarted || gameOver) return;
+  birdSpawnTick++;
+  if(birdSpawnTick >= BIRD_SPAWN_INTERVAL){
+    birdSpawnTick = 0;
+    if(birds.length < 4) spawnBird();
+  }
+  for(var i = birds.length - 1; i >= 0; i--){
+    var b = birds[i];
+    b.x += b.vx; b.y += b.vy;
+    b.tick++;
+    if(b.tick % 6 === 0) b.frame = (b.frame + 1) % 2;
+    if(b.y < 15){ b.y = 15; b.vy *= -1; }
+    if(b.y > SCREEN_H * 0.55){ b.y = SCREEN_H * 0.55; b.vy *= -1; }
+
+    // 碰撞检测
+    var spx = player.x - camX;
+    var spy = player.y - camY;
+    if(Math.abs(b.x + 8 - spx - PWS/2) < 16 && Math.abs(b.y + 6 - spy - PHS/2) < 14){
+      triggerDeathByBird(); return;
+    }
+
+    if((b.vx > 0 && b.x > SCREEN_W + 40) || (b.vx < 0 && b.x < -40)){
+      birds.splice(i, 1);
+    }
+  }
+}
+
+function triggerDeathByBird(){
+  gameOver = true;
+  document.getElementById('dieReason').textContent = '你被飞鸟撞到了！注意天空！';
+  document.getElementById('gameover').style.display = 'flex';
+}
+
+function renderBirds(){
+  for(var i = 0; i < birds.length; i++){
+    var b = birds[i];
+    ctx.save();
+    if(b.w < 0){ ctx.translate(b.x + 16, b.y); ctx.scale(-1, 1); ctx.translate(-b.x - 16, -b.y); }
+    ctx.drawImage(BIRD_SPRITES[b.frame], b.x, b.y, 24, 18);
+    ctx.restore();
+  }
+}
+
+buildBirdSprites();
+
+function renderSnake() {
+  var sdir = DIR_MAP[snake.dir];
+  for(var i = snake.body.length - 1; i >= 0; i--){
+    var seg = snake.body[i];
+    var ssx = seg.x * TS * SC - camX;
+    var ssy = seg.y * TS * SC - camY;
+    var key;
+    if(i === 0) key = 'head_' + sdir;
+    else if(i === snake.body.length - 1) key = 'tail_' + sdir;
+    else key = 'body_' + sdir;
+    if(snakeSprites[key]){
+      ctx.drawImage(snakeSprites[key], 0, 0, TS, TS, ssx, ssy, TS * SC, TS * SC);
+    }
+  }
+}
+
+function loop(){
+  try {
+    update();
+    render();
+    renderMinimap();
+  } catch(e) {
+    ctx.fillStyle = '#ff0000';
+    ctx.font = '20px monospace';
+    ctx.fillText('ERROR: ' + e.message, 10, 30);
+  }
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+})();
+</script>
+</body>
+</html>
